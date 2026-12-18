@@ -1,4 +1,4 @@
-"""Starter pytest suite for Class 5 Mini Ticket Tracker.
+"""Pytest suite for Class 5 Mini Ticket Tracker.
 
 Uses pytest's built-in `tmp_path` fixture so every test runs against its own
 brand-new temporary SQLite file and never touches your real `tickets.db`.
@@ -7,10 +7,10 @@ brand-new temporary SQLite file and never touches your real `tickets.db`.
 import sys
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
-# Add the `08_class5_starter_repo/` folder to `sys.path` so `from app.main import create_app` works.
+# Project root ko sys.path mein add karo taake `from app.main import create_app` chale.
+# Add the project root to `sys.path` so imports from `app/` work.
 STARTER_ROOT = Path(__file__).resolve().parents[1]
 if str(STARTER_ROOT) not in sys.path:
     sys.path.insert(0, str(STARTER_ROOT))
@@ -20,10 +20,12 @@ from app.main import create_app
 
 def _make_client(tmp_path: Path) -> TestClient:
     """Create a TestClient backed by a fresh temporary SQLite file."""
+    # Har test ko apni alag temporary DB milti hai, asli tickets.db safe rehti hai.
     app = create_app(db_path=tmp_path / "test_tickets.db")
     return TestClient(app)
 
 
+# Test 1: /health endpoint {"status": "ok"} return kare.
 def test_health(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
     resp = client.get("/health")
@@ -31,6 +33,7 @@ def test_health(tmp_path: Path) -> None:
     assert resp.json() == {"status": "ok"}
 
 
+# Test 2: ticket banao (201) aur list mein nazar aaye.
 def test_create_and_list_ticket(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
     create_resp = client.post(
@@ -40,7 +43,7 @@ def test_create_and_list_ticket(tmp_path: Path) -> None:
     assert create_resp.status_code == 201
     created = create_resp.json()
     assert created["title"] == "Finish Class 5 starter"
-    assert created["status"] == "open"
+    assert created["status"] == "open"  # nayi ticket hamesha "open" se shuru hoti hai
 
     list_resp = client.get("/tickets")
     assert list_resp.status_code == 200
@@ -49,7 +52,7 @@ def test_create_and_list_ticket(tmp_path: Path) -> None:
     assert items[0]["id"] == created["id"]
 
 
-@pytest.mark.skip(reason="Student TODO: implement PATCH /tickets/{ticket_id} and unskip this test")
+# Test 3: PATCH se status "done" ho jaye.
 def test_update_ticket_status(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
     created = client.post("/tickets", json={"title": "Update me"}).json()
@@ -59,15 +62,30 @@ def test_update_ticket_status(tmp_path: Path) -> None:
     assert resp.json()["status"] == "done"
 
 
-@pytest.mark.skip(reason="Student TODO: verify invalid priority returns HTTP 422 and unskip this test")
+# Test 4: galat priority ("critical") par 422 aaye.
 def test_create_ticket_invalid_priority(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
     resp = client.post("/tickets", json={"title": "Bad priority", "priority": "critical"})
     assert resp.status_code == 422
 
 
-@pytest.mark.skip(reason="Student TODO: implement 404 handling on PATCH and unskip this test")
+# Test 5: maujood na hone wali ID par PATCH karne se 404 aaye.
 def test_update_missing_ticket_returns_404(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
     resp = client.patch("/tickets/9999", json={"status": "done"})
     assert resp.status_code == 404
+
+
+# Test 6 (extra): empty title par 422 aaye.
+def test_create_ticket_empty_title(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    resp = client.post("/tickets", json={"title": ""})
+    assert resp.status_code == 422
+
+
+# Test 7 (extra): PATCH mein galat status ("finished") par 422 aaye.
+def test_update_ticket_invalid_status(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    created = client.post("/tickets", json={"title": "Check status"}).json()
+    resp = client.patch(f"/tickets/{created['id']}", json={"status": "finished"})
+    assert resp.status_code == 422
