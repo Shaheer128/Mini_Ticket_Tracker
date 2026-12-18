@@ -89,3 +89,13 @@ def test_update_ticket_invalid_status(tmp_path: Path) -> None:
     created = client.post("/tickets", json={"title": "Check status"}).json()
     resp = client.patch(f"/tickets/{created['id']}", json={"status": "finished"})
     assert resp.status_code == 422
+
+# Filter test: sirf "done" tickets wapas aayein; galat status par 422.
+def test_filter_tickets_by_status(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    a = client.post("/tickets", json={"title": "A"}).json()
+    client.post("/tickets", json={"title": "B"})
+    client.patch(f"/tickets/{a['id']}", json={"status": "done"})
+    resp = client.get("/tickets", params={"status": "done"})
+    assert [t["id"] for t in resp.json()] == [a["id"]]
+    assert client.get("/tickets", params={"status": "bad"}).status_code == 422

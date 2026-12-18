@@ -110,3 +110,37 @@ def update_ticket(
     # 4) Updated row dobara parh kar wapas bhejo.
     #    Re-read and return the fresh row.
     return get_ticket(db_path, ticket_id)
+
+def list_tickets(
+    db_path: Path, status: str | None = None, priority: str | None = None
+) -> list[dict[str, Any]]:
+    """Return tickets newest first, optionally filtered."""
+    query = "SELECT * FROM tickets WHERE 1=1"   # 1=1 trick: aage AND lagana asaan
+    params: list[str] = []
+    if status:
+        query += " AND status = ?"              # sirf tab filter lagao jab value aaye
+        params.append(status)
+    if priority:
+        query += " AND priority = ?"
+        params.append(priority)
+    query += " ORDER BY id DESC"
+    with _connect(db_path) as conn:
+        rows = conn.execute(query, params).fetchall()
+    return [dict(row) for row in rows]
+
+def list_tickets(
+    db_path: Path, status: str | None = None, priority: str | None = None
+) -> list[dict[str, Any]]:
+    """Return tickets newest first, optionally filtered by status and/or priority."""
+    query = "SELECT * FROM tickets WHERE 1=1"   # 1=1: aage "AND ..." lagana asaan
+    params: list[str] = []
+    if status:                                   # filter sirf tab jab value aaye
+        query += " AND status = ?"
+        params.append(status)
+    if priority:
+        query += " AND priority = ?"
+        params.append(priority)
+    query += " ORDER BY id DESC"
+    with _connect(db_path) as conn:
+        rows = conn.execute(query, params).fetchall()   # `?` = SQL injection se hifazat
+    return [dict(row) for row in rows]

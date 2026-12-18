@@ -1,32 +1,31 @@
-"""FastAPI entrypoint for the Mini Ticket Tracker starter repo."""
+"""FastAPI entrypoint for the Mini Ticket Tracker."""
 
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException
+from fastapi import status as http_status  # alias: neeche `status` naam query param ke liye free rahe
 
 from app import db
-from app.schemas import TicketCreate, TicketOut, TicketUpdate
+from app.schemas import Priority, Status, TicketCreate, TicketOut, TicketUpdate
 
-# `.env` file se variables (jaise DB_PATH) load karo, os.getenv() se pehle.
-# Load variables from `.env` before calling `os.getenv(...)`.
+# `.env` se variables (jaise DB_PATH) load karo.
 load_dotenv()
 
-# Database file ka default path. `.env` mein DB_PATH na ho to "tickets.db" use hoga.
+# DB file ka default path; `.env` mein DB_PATH na ho to "tickets.db".
 DEFAULT_DB_PATH = Path(os.getenv("DB_PATH", "tickets.db"))
 
 
 def create_app(db_path: Path | None = None) -> FastAPI:
     """Create a FastAPI app configured with the given SQLite database path (isolated for pytest)."""
-    # Agar tests ne db_path diya (tmp_path) to wo use karo, warna default.
+    # Tests db_path dete hain (tmp_path), warna default use hoga.
     resolved_db = db_path or DEFAULT_DB_PATH
     if db_path is not None:
         db.init_db(resolved_db)
 
-    # lifespan: server start hone par table banata hai (yield se pehle wala code).
-    # Runs once at startup; code after `yield` would run at shutdown.
+    # Server start par table banao (yield se pehle ka code startup par chalta hai).
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         db.init_db(resolved_db)
@@ -34,27 +33,27 @@ def create_app(db_path: Path | None = None) -> FastAPI:
 
     application = FastAPI(title="Mini Ticket Tracker API", version="0.1.0", lifespan=lifespan)
 
-    # App-wide setting: har endpoint is se pata karta hai kaunsi DB file use karni hai.
+    # App-wide setting: har endpoint isi se DB path leta hai.
     application.state.db_path = resolved_db
 
-    # 1) Health check: server zinda hai ya nahi.
+    # 1) Health check
     @application.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    # 2) Saari tickets ki list (newest first).
+    # 2) Tickets ki list. Optional filters: /tickets?status=open&priority=high
+    #    Galat value (jaise status=abc) par FastAPI khud 422 deta hai.
     @application.get("/tickets", response_model=list[TicketOut])
-    def get_tickets() -> list[dict]:
-        return db.list_tickets(application.state.db_path)
+    def get_tickets(status: Status | None = None, priority: Priority | None = None) -> list[dict]:
+        return db.list_tickets(application.state.db_path, status, priority)
 
-    # 3) Nayi ticket banao -> 201 Created.
-    @application.post("/tickets", response_model=TicketOut, status_code=status.HTTP_201_CREATED)
+    # 3) Nayi ticket -> 201 Created
+    @application.post("/tickets", response_model=TicketOut, status_code=http_status.HTTP_201_CREATED)
     def post_ticket(payload: TicketCreate) -> dict:
-        # Pydantic (TicketCreate) pehle hi empty title, galat priority par 422 de chuka hota hai.
-        # Yeh extra check sirf "   " (sirf spaces) wale title ke liye hai.
+        # Sirf spaces wala title ("   ") yahan pakda jata hai.
         if not payload.title.strip():
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Title cannot be blank whitespace.",
             )
         return db.create_ticket(
@@ -64,22 +63,18 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             priority=payload.priority,
         )
 
-    # 4) Ticket update karo (status aur/ya priority).
+    # 4) Ticket update (status aur/ya priority); ID na mile to 404
     @application.patch("/tickets/{ticket_id}", response_model=TicketOut)
     def patch_ticket(ticket_id: int, payload: TicketUpdate) -> dict:
-        # ticket_id URL se aata hai, payload JSON body se (already validated).
         updated = db.update_ticket(
             application.state.db_path, ticket_id, payload.status, payload.priority
         )
-
-        # ID database mein nahi mili -> 404 Not Found.
         if updated is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
-
+            raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Ticket not found")
         return updated
 
     return application
 
 
-# Default app instance: `uvicorn app.main:app --reload` isi ko load karta hai.
+# `uvicorn app.main:app --reload` isi instance ko load karta hai.
 app = create_app()
