@@ -144,3 +144,10 @@ def list_tickets(
     with _connect(db_path) as conn:
         rows = conn.execute(query, params).fetchall()   # `?` = SQL injection se hifazat
     return [dict(row) for row in rows]
+
+def delete_ticket(db_path: Path, ticket_id: int) -> bool:
+    """Delete a ticket. Return True if a row was deleted, False if the ID was not found."""
+    with _connect(db_path) as conn:
+        cursor = conn.execute("DELETE FROM tickets WHERE id = ?", (ticket_id,))
+        conn.commit()
+    return cursor.rowcount > 0   # rowcount = kitni rows delete hui (0 matlab ID thi hi nahi)

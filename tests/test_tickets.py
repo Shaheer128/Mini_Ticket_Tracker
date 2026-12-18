@@ -99,3 +99,11 @@ def test_filter_tickets_by_status(tmp_path: Path) -> None:
     resp = client.get("/tickets", params={"status": "done"})
     assert [t["id"] for t in resp.json()] == [a["id"]]
     assert client.get("/tickets", params={"status": "bad"}).status_code == 422
+
+# Delete test: pehli baar 204, list khali, doosri baar 404.
+def test_delete_ticket(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    created = client.post("/tickets", json={"title": "Delete me"}).json()
+    assert client.delete(f"/tickets/{created['id']}").status_code == 204
+    assert client.get("/tickets").json() == []
+    assert client.delete(f"/tickets/{created['id']}").status_code == 404

@@ -73,6 +73,12 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Ticket not found")
         return updated
 
+    # 5) Ticket delete -> 204 No Content; ID na mile to 404
+    @application.delete("/tickets/{ticket_id}", status_code=http_status.HTTP_204_NO_CONTENT)
+    def delete_ticket(ticket_id: int) -> None:
+        if not db.delete_ticket(application.state.db_path, ticket_id):
+            raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+
     return application
 
 
