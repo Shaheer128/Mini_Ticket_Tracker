@@ -56,7 +56,38 @@ else:
         if ticket["description"]:
             st.caption(ticket["description"])
 
-        # Student TODO:
-        # Add a selectbox or button here that calls:
-        # httpx.patch(f"{API_URL}/tickets/{ticket['id']}", json={"status": new_status}, timeout=5.0)
-        # and then calls `st.rerun()` on HTTP 200 so the page reloads the updated status immediately.
+                # Status ki ordered list: open -> in_progress -> done
+        status_options = ["open", "in_progress", "done"]
+
+        # 2 columns: ek mein dropdown, doosre mein button
+        col1, col2 = st.columns([3, 1])
+
+        with col1:
+            # `key` UNIQUE hona zaroori hai warna Streamlit duplicate-widget error deta hai,
+            # isliye har ticket ki id key mein shamil hai.
+            # `index` current status ko dropdown mein pehle se select dikhata hai.
+            new_status = st.selectbox(
+                "Status",
+                options=status_options,
+                index=status_options.index(ticket["status"]),
+                key=f"status_{ticket['id']}",
+                label_visibility="collapsed",
+            )
+
+        with col2:
+            if st.button("Update", key=f"btn_{ticket['id']}"):
+                try:
+                    # FastAPI ke PATCH endpoint ko call karo
+                    resp = httpx.patch(
+                        f"{API_URL}/tickets/{ticket['id']}",
+                        json={"status": new_status},
+                        timeout=5.0,
+                    )
+                    if resp.status_code == 200:
+                        st.rerun()  # page dobara load: naya status foran nazar aaye
+                    else:
+                        st.error(f"Error ({resp.status_code}): {resp.text}")
+                except httpx.HTTPError as exc:
+                    st.error(f"API request failed: {exc}")
+
+        st.divider()  # tickets ke beech line

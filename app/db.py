@@ -84,12 +84,29 @@ def update_ticket(
     status: str | None = None,
     priority: str | None = None,
 ) -> dict[str, Any] | None:
-    """Update status and/or priority for a ticket in SQLite.
+    """Update status and/or priority for a ticket. Return None if the ID does not exist."""
 
-    Student TODO:
-    1. Call `get_ticket(db_path, ticket_id)`. If it is `None`, return `None`.
-    2. Keep the existing `status` or `priority` whenever the new argument is `None`.
-    3. Run a parameterized `UPDATE tickets SET status = ?, priority = ? WHERE id = ?`
-       query, commit, and return the updated row as a `dict`.
-    """
-    raise NotImplementedError("TODO: implement update_ticket")
+    # 1) Pehle check karo ticket exists karta hai ya nahi.
+    #    First check whether the ticket exists.
+    existing = get_ticket(db_path, ticket_id)
+    if existing is None:
+        return None  # ID nahi mili -> main.py isko 404 mein badal dega
+
+    # 2) Agar naya value nahi aaya (None) to purana value rakho.
+    #    Keep the old value when the new one is None (partial update).
+    #    Misal: sirf status aaya to priority purani hi rahegi.
+    new_status = status if status is not None else existing["status"]
+    new_priority = priority if priority is not None else existing["priority"]
+
+    # 3) Parameterized SQL: `?` placeholders SQL injection se bachate hain.
+    #    Never put user input directly into the SQL string with f-strings.
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE tickets SET status = ?, priority = ? WHERE id = ?",
+            (new_status, new_priority, ticket_id),
+        )
+        conn.commit()  # changes ko file mein permanently save karo
+
+    # 4) Updated row dobara parh kar wapas bhejo.
+    #    Re-read and return the fresh row.
+    return get_ticket(db_path, ticket_id)
